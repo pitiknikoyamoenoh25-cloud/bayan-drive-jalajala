@@ -1,195 +1,204 @@
-import maplibregl from "maplibre-gl";
-import "maplibre-gl/dist/maplibre-gl.css";
+import * as THREE from "three";
 import "./style.css";
 
-// Bayan Drive uses OpenStreetMap road tiles and OSRM road-routing data.
-// Barangay names follow the 11 official PSGC barangay entries for Jala-Jala.
-const START = [121.3238, 14.3536];
-const MUNICIPALITY = "Jala-Jala, Rizal, Philippines";
-const BARANGAYS = [
-  "Bagumbong", "Bayugo", "Lubo", "Paalaman", "Pagkalinawan", "Palaypalay",
-  "Punta", "Second District", "Sipsipin", "Special District", "Third District"
+const $ = (id) => document.getElementById(id);
+const sceneHost = $("scene");
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x9bc6d2);
+scene.fog = new THREE.Fog(0x9bc6d2, 75, 230);
+
+const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: "high-performance" });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.05;
+sceneHost.appendChild(renderer.domElement);
+
+const camera = new THREE.PerspectiveCamera(62, window.innerWidth / window.innerHeight, 0.1, 500);
+const hemi = new THREE.HemisphereLight(0xdaf2ff, 0x536344, 2.0);
+scene.add(hemi);
+const sun = new THREE.DirectionalLight(0xffefcf, 3.0);
+sun.position.set(-45, 70, 30);
+sun.castShadow = true;
+sun.shadow.mapSize.set(1024, 1024);
+sun.shadow.camera.left = -85; sun.shadow.camera.right = 85;
+sun.shadow.camera.top = 85; sun.shadow.camera.bottom = -85;
+sun.shadow.bias = -0.0002;
+scene.add(sun);
+
+const mat = (color, roughness=0.9) => new THREE.MeshStandardMaterial({ color, roughness });
+const grassMat = mat(0x638653), roadMat = mat(0x343b3d), lineMat = mat(0xe8dfbd);
+const dirtMat = mat(0x92714e), concreteMat = mat(0xaaa99b);
+const world = new THREE.Group(); scene.add(world);
+
+// Rolling green terrain and lakeside horizon.
+const ground = new THREE.Mesh(new THREE.PlaneGeometry(520, 520, 48, 48), grassMat);
+ground.rotation.x = -Math.PI/2; ground.position.y = -0.12; ground.receiveShadow = true; world.add(ground);
+const lake = new THREE.Mesh(new THREE.PlaneGeometry(210, 160), new THREE.MeshStandardMaterial({color:0x4e9fb1,roughness:.32,metalness:.08}));
+lake.rotation.x=-Math.PI/2; lake.position.set(-130,-0.05,-120); world.add(lake);
+
+// Main looping road with side branches.
+const roadPoints = [
+ new THREE.Vector3(-95,0,55),new THREE.Vector3(-65,0,18),new THREE.Vector3(-28,0,-8),
+ new THREE.Vector3(10,0,-18),new THREE.Vector3(48,0,-5),new THREE.Vector3(83,0,28),
+ new THREE.Vector3(95,0,70),new THREE.Vector3(63,0,105),new THREE.Vector3(20,0,115),
+ new THREE.Vector3(-25,0,100),new THREE.Vector3(-65,0,82),new THREE.Vector3(-95,0,55)
 ];
-const state = {
-  lng: START[0], lat: START[1], heading: 0, speed: 0,
-  throttle: false, brake: false, left: false, right: false,
-  running: false, last: performance.now(), route: [], routeDistance: 0,
-  routeLength: 0, destination: null, destinationName: "Town Proper",
-  alternatives: [], selectedAlternative: 0, mapMode: "DRIVE", loadingRoute: false
+const roadCurve = new THREE.CatmullRomCurve3(roadPoints, true, "catmullrom", 0.18);
+function makeRoad(curve, width=11) {
+ const pts=curve.getPoints(260), verts=[], indices=[];
+ for(let i=0;i<pts.length;i++){
+  const tangent=curve.getTangent(i/(pts.length-1)).normalize();
+  const side=new THREE.Vector3(-tangent.z,0,tangent.x).normalize();
+  const p=pts[i]; verts.push(p.x+side.x*width/2,.015,p.z+side.z*width/2,p.x-side.x*width/2,.015,p.z-side.z*width/2);
+  if(i<pts.length-1){const n=i*2;indices.push(n,n+2,n+1,n+1,n+2,n+3);}
+ }
+ const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(verts,3));g.setIndex(indices);g.computeVertexNormals();
+ const mesh=new THREE.Mesh(g,roadMat);mesh.receiveShadow=true;world.add(mesh);
+ // Dashed center markings.
+ for(let i=4;i<250;i+=8){const p=curve.getPoint(i/260),t=curve.getTangent(i/260);const dash=new THREE.Mesh(new THREE.BoxGeometry(.16,.035,3.0),lineMat);dash.position.set(p.x,.06,p.z);dash.rotation.y=Math.atan2(t.x,t.z);world.add(dash);}
+}
+makeRoad(roadCurve);
+
+// Smaller road branches create a village street network look.
+const branchDefs=[
+ [new THREE.Vector3(-65,0,18),new THREE.Vector3(-85,0,-20),new THREE.Vector3(-115,0,-48)],
+ [new THREE.Vector3(10,0,-18),new THREE.Vector3(0,0,-55),new THREE.Vector3(-12,0,-90)],
+ [new THREE.Vector3(63,0,105),new THREE.Vector3(85,0,132),new THREE.Vector3(115,0,145)],
+ [new THREE.Vector3(-25,0,100),new THREE.Vector3(-35,0,135),new THREE.Vector3(-55,0,165)]
+];
+for(const pts of branchDefs) makeRoad(new THREE.CatmullRomCurve3(pts),7.5);
+
+// Procedural tropical trees.
+const trunkMat=mat(0x68452b), leafMats=[mat(0x285f3b),mat(0x397746),mat(0x4b8748)];
+function tree(x,z,scale=1,palm=false){
+ const g=new THREE.Group();g.position.set(x,0,z);g.scale.setScalar(scale);
+ const trunk=new THREE.Mesh(new THREE.CylinderGeometry(.22,.34,3.2,7),trunkMat);trunk.position.y=1.6;trunk.castShadow=true;g.add(trunk);
+ if(palm){
+  for(let i=0;i<8;i++){const a=i*Math.PI/4;const leaf=new THREE.Mesh(new THREE.ConeGeometry(.42,4.2,5),leafMats[i%3]);leaf.position.set(Math.sin(a)*1.25,3.6+Math.cos(a)*.12,Math.cos(a)*1.25);leaf.rotation.z=Math.cos(a)*.85;leaf.rotation.x=Math.sin(a)*.85;leaf.castShadow=true;g.add(leaf);}
+ }else{
+  for(let i=0;i<3;i++){const crown=new THREE.Mesh(new THREE.IcosahedronGeometry(1.45-i*.16,1),leafMats[(i+Math.floor(x+z))%3<0?0:(i+Math.floor(x+z))%3]);crown.position.set((i-1)*.48,3.3+i*.35,(i%2)*.4);crown.scale.set(1.1,1.05,1);crown.castShadow=true;g.add(crown);}
+ }
+ world.add(g);
+}
+for(let i=0;i<120;i++){
+ const x=(Math.sin(i*91.7)*.5+.5)*390-195,z=(Math.sin(i*37.1+4)*.5+.5)*390-195;
+ // Keep the central road corridor clear.
+ if(Math.abs(x)<110 && Math.abs(z)<125) continue;
+ tree(x,z,.7+(i%5)*.12,i%4===0);
+}
+
+// Houses, sari-sari shops and civic buildings beside village roads.
+const wallColors=[0xe5d6b8,0xd8c5a2,0xc7d3cb,0xd8b5a0,0xf0e8d6,0x9fb9b0];
+const roofColors=[0x8a3930,0x5a5148,0x3e5964,0x9c6b37];
+function house(x,z,rot=0,scale=1,shop=false){
+ const group=new THREE.Group();group.position.set(x,0,z);group.rotation.y=rot;group.scale.setScalar(scale);
+ const w=shop?6.2:5.0,d=shop?5.3:4.6,h=shop?3.5:3.0;
+ const body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),mat(wallColors[Math.abs(Math.floor(x+z))%wallColors.length]));body.position.y=h/2+.15;body.castShadow=true;body.receiveShadow=true;group.add(body);
+ const roof=new THREE.Mesh(new THREE.ConeGeometry(1,1,4),mat(roofColors[Math.abs(Math.floor(x*2-z))%roofColors.length]));
+ roof.geometry.dispose();const rg=new THREE.BufferGeometry();
+ const rv=[-w*.58,h+.12,-d*.58,w*.58,h+.12,-d*.58,w*.58,h+.12,d*.58,-w*.58,h+.12,d*.58,0,h+1.65,0];
+ rg.setAttribute("position",new THREE.Float32BufferAttribute(rv,3));rg.setIndex([0,1,4,1,2,4,2,3,4,3,0,4]);rg.computeVertexNormals();
+ const rm=new THREE.Mesh(rg,new THREE.MeshStandardMaterial({color:roofColors[Math.abs(Math.floor(x*2-z))%roofColors.length],roughness:.88,side:THREE.DoubleSide}));rm.castShadow=true;group.add(rm);
+ const door=new THREE.Mesh(new THREE.BoxGeometry(.85,1.8,.08),mat(0x563d2d));door.position.set(0,1.05,d/2+.05);group.add(door);
+ for(const sx of [-1,1]){const win=new THREE.Mesh(new THREE.BoxGeometry(.8,.75,.07),mat(0x78aeb8,.4));win.position.set(sx*1.35,1.9,d/2+.06);group.add(win);}
+ if(shop){const awning=new THREE.Mesh(new THREE.BoxGeometry(w+.3,.25,1.0),mat(0x2b7780));awning.position.set(0,2.65,d/2+.45);group.add(awning);}
+ world.add(group);
+}
+const houseSpots=[];
+for(let i=0;i<62;i++){
+ const t=(i+.5)/62, p=roadCurve.getPoint(t), tangent=roadCurve.getTangent(t);
+ const side=new THREE.Vector3(-tangent.z,0,tangent.x);
+ for(const sign of [-1,1]){
+  const offset=12+(i%3)*3, x=p.x+side.x*offset*sign,z=p.z+side.z*offset*sign;
+  house(x,z,Math.atan2(tangent.x,tangent.z)+(sign>0?Math.PI:0),.78+(i%4)*.1,i%9===0);
+  if(i%3===0) tree(x+sign*5,z+3,.8,i%2===0);
+ }
+}
+
+// Roadside props: lamp posts and small fences.
+const poleMat=mat(0x4b4d48), lampMat=new THREE.MeshStandardMaterial({color:0xf4d88c,emissive:0x5d451c});
+for(let i=0;i<28;i++){
+ const p=roadCurve.getPoint(i/28),t=roadCurve.getTangent(i/28),s=new THREE.Vector3(-t.z,0,t.x);
+ for(const side of [-1,1]){const x=p.x+s.x*7*side,z=p.z+s.z*7*side;const pole=new THREE.Mesh(new THREE.CylinderGeometry(.07,.1,4,6),poleMat);pole.position.set(x,2,z);world.add(pole);const arm=new THREE.Mesh(new THREE.BoxGeometry(.8,.08,.08),poleMat);arm.position.set(x+.35,3.9,z);world.add(arm);const bulb=new THREE.Mesh(new THREE.SphereGeometry(.16,8,8),lampMat);bulb.position.set(x+.7,3.85,z);world.add(bulb);}
+}
+
+// Detailed player vehicle.
+const car=new THREE.Group();scene.add(car);
+const carPaint=new THREE.MeshStandardMaterial({color:0xc52e25,metalness:.48,roughness:.3});
+const glass=new THREE.MeshStandardMaterial({color:0x173447,metalness:.25,roughness:.18});
+const black=mat(0x15191b), tireMat=mat(0x101214), chrome=new THREE.MeshStandardMaterial({color:0xb9c3c5,metalness:.8,roughness:.25});
+const chassis=new THREE.Mesh(new THREE.BoxGeometry(2.15,.62,4.25),carPaint);chassis.position.y=.9;chassis.castShadow=true;car.add(chassis);
+const cabin=new THREE.Mesh(new THREE.BoxGeometry(1.72,.88,2.05),carPaint);cabin.position.set(0,1.58,-.12);cabin.castShadow=true;car.add(cabin);
+const windshield=new THREE.Mesh(new THREE.BoxGeometry(1.56,.65,.06),glass);windshield.position.set(0,1.62,-1.17);car.add(windshield);
+const rearGlass=new THREE.Mesh(new THREE.BoxGeometry(1.52,.58,.06),glass);rearGlass.position.set(0,1.63,.94);car.add(rearGlass);
+for(const x of [-.89,.89])for(const z of [-1.18,.9]){const sideWin=new THREE.Mesh(new THREE.BoxGeometry(.05,.55,.83),glass);sideWin.position.set(x,1.63,z);car.add(sideWin);}
+for(const x of [-.78,.78])for(const z of [-1.42,1.42]){const wheel=new THREE.Mesh(new THREE.CylinderGeometry(.43,.43,.27,16),tireMat);wheel.rotation.z=Math.PI/2;wheel.position.set(x,.55,z);wheel.castShadow=true;car.add(wheel);}
+for(const x of [-.72,.72]){const light=new THREE.Mesh(new THREE.BoxGeometry(.38,.2,.08),mat(0xffe9ae));light.position.set(x,.98,-2.15);car.add(light);const tail=new THREE.Mesh(new THREE.BoxGeometry(.36,.2,.08),mat(0xc51e19));tail.position.set(x,.98,2.15);car.add(tail);}
+const bumper=new THREE.Mesh(new THREE.BoxGeometry(2.2,.18,.16),chrome);bumper.position.set(0,.62,-2.15);car.add(bumper);
+car.position.set(-95,0,55);
+
+// Destination sign marker.
+const marker=new THREE.Group();scene.add(marker);
+const markerPole=new THREE.Mesh(new THREE.CylinderGeometry(.08,.08,5,8),mat(0xf4cb50));markerPole.position.y=2.5;marker.add(markerPole);
+const markerBall=new THREE.Mesh(new THREE.SphereGeometry(.7,16,12),new THREE.MeshStandardMaterial({color:0xffd14d,emissive:0x684300}));markerBall.position.y=5.2;marker.add(markerBall);
+const destinationPositions={
+ "Town Proper":[-95,55],"Bagumbong":[-68,18],"Bayugo":[-27,-8],"Lubo":[10,-18],"Paalaman":[48,-5],
+ "Pagkalinawan":[83,28],"Palaypalay":[95,70],"Punta":[63,105],"Second District":[20,115],
+ "Sipsipin":[-25,100],"Special District":[-65,82],"Third District":[-112,-45]
 };
+marker.position.set(-95,0,55);
 
-const map = new maplibregl.Map({
-  container: "map",
-  style: { version: 8, sources: { osm: { type: "raster", tiles: ["https://tile.openstreetmap.org/{z}/{x}/{y}.png"], tileSize: 256, attribution: "© OpenStreetMap contributors" } }, layers: [{ id: "osm", type: "raster", source: "osm" }] },
-  center: START, zoom: 15.2, pitch: 58, bearing: 0, maxZoom: 19, minZoom: 11, antialias: true
-});
-map.addControl(new maplibregl.NavigationControl({ visualizePitch: true }), "top-right");
-const $ = id => document.getElementById(id);
-const speedEl = $("speed"), gearEl = $("gear"), coordsEl = $("coords");
-const locationEl = $("locationName"), statusEl = $("status");
-
-const car = document.createElement("div");
-car.className = "player-car";
-car.innerHTML = `<svg viewBox="0 0 64 104" aria-hidden="true"><ellipse cx="32" cy="54" rx="27" ry="44" fill="#000" opacity=".35"/><path d="M18 8 Q32 0 46 8 L54 28 L58 78 Q56 93 46 96 L18 96 Q8 93 6 78 L10 28Z" fill="#f4f6f8" stroke="#18222b" stroke-width="3"/><path d="M17 22 Q32 15 47 22 L49 42 L15 42Z" fill="#263d50"/><path d="M14 49 L50 49 L48 76 L16 76Z" fill="#d7e1e8"/><path d="M18 81 L46 81 L43 91 L21 91Z" fill="#243746"/><rect x="5" y="28" width="7" height="17" rx="3" fill="#1c2730"/><rect x="52" y="28" width="7" height="17" rx="3" fill="#1c2730"/><rect x="6" y="77" width="7" height="15" rx="3" fill="#1c2730"/><rect x="51" y="77" width="7" height="15" rx="3" fill="#1c2730"/><rect x="15" y="5" width="11" height="5" rx="2" fill="#fff5c2"/><rect x="38" y="5" width="11" height="5" rx="2" fill="#fff5c2"/></svg>`;
-const carMarker = new maplibregl.Marker({ element: car, anchor: "center" }).setLngLat(START).addTo(map);
-const destinationMarkerEl = document.createElement("div");
-destinationMarkerEl.className = "destination-pin";
-destinationMarkerEl.textContent = "★";
-const destinationMarker = new maplibregl.Marker({ element: destinationMarkerEl, anchor: "bottom" });
-
-function toast(message) {
-  const el = $("toast"); el.textContent = message; el.classList.add("show");
-  clearTimeout(toast.timer); toast.timer = setTimeout(() => el.classList.remove("show"), 2800);
+const state={speed:0,throttle:false,brake:false,left:false,right:false,engine:false,yaw:0.68,last:performance.now(),cameraMode:0};
+const cameraOffset=new THREE.Vector3(0,6.8,12.5), lookOffset=new THREE.Vector3(0,1.3,-3.5);
+function toast(msg){const el=$("toast");el.textContent=msg;el.classList.add("show");clearTimeout(toast.timer);toast.timer=setTimeout(()=>el.classList.remove("show"),2600);}
+function setDestination(name){
+ const pos=destinationPositions[name]||destinationPositions["Town Proper"];marker.position.set(pos[0],0,pos[1]);
+ $("location").textContent=name==="Town Proper"?"Jala-Jala Town Proper":`Barangay ${name}`;
+ toast(`Destination set: ${name}. Explore the 3D town!`);
 }
-function haversine(a, b) {
-  const R = 6371000, p = Math.PI / 180;
-  const dLat = (b[1] - a[1]) * p, dLng = (b[0] - a[0]) * p;
-  const x = Math.sin(dLat / 2) ** 2 + Math.cos(a[1] * p) * Math.cos(b[1] * p) * Math.sin(dLng / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(x), Math.sqrt(1 - x));
+$("destination").addEventListener("change",e=>setDestination(e.target.value));
+$("start").addEventListener("click",()=>{state.engine=true;$("startScreen").classList.add("hidden");$("status").textContent="ENGINE ON • FREE DRIVE";toast("Engine started. Enjoy free driving!");});
+$("cameraBtn").addEventListener("click",()=>{state.cameraMode=(state.cameraMode+1)%2;$("cameraBtn").textContent=state.cameraMode?"CAMERA: WIDE":"CAMERA: FOLLOW";});
+function hold(id,key){
+ const el=$(id),on=e=>{e.preventDefault();state[key]=true;},off=e=>{e.preventDefault();state[key]=false;};
+ el.addEventListener("pointerdown",on);["pointerup","pointercancel","pointerleave"].forEach(v=>el.addEventListener(v,off));
 }
-function lineLength(coords) { let n = 0; for (let i = 1; i < coords.length; i++) n += haversine(coords[i - 1], coords[i]); return n; }
-function pointAtDistance(coords, distance) {
-  let left = distance;
-  for (let i = 1; i < coords.length; i++) {
-    const seg = haversine(coords[i - 1], coords[i]);
-    if (left <= seg) {
-      const t = seg ? left / seg : 0;
-      const a = coords[i - 1], b = coords[i];
-      const heading = Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI;
-      return { point: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], heading };
-    }
-    left -= seg;
-  }
-  const a = coords[coords.length - 2], b = coords[coords.length - 1];
-  return { point: b, heading: Math.atan2(b[0] - a[0], b[1] - a[1]) * 180 / Math.PI };
+hold("gas","throttle");hold("brake","brake");hold("left","left");hold("right","right");
+const keys={ArrowUp:"throttle",KeyW:"throttle",ArrowDown:"brake",KeyS:"brake",ArrowLeft:"left",KeyA:"left",ArrowRight:"right",KeyD:"right"};
+window.addEventListener("keydown",e=>{if(keys[e.code]){e.preventDefault();state[keys[e.code]]=true;}});
+window.addEventListener("keyup",e=>{if(keys[e.code])state[keys[e.code]]=false;});
+window.addEventListener("blur",()=>{state.throttle=state.brake=state.left=state.right=false;});
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-state.last)/1000,.04);state.last=now;
+ if(state.engine){
+  if(state.throttle)state.speed=Math.min(82,state.speed+34*dt);
+  else state.speed=Math.max(0,state.speed-10*dt);
+  if(state.brake)state.speed=Math.max(-18,state.speed-48*dt);
+  const steering=(state.left?1:0)-(state.right?1:0);
+  const steerFactor=Math.min(Math.abs(state.speed)/18,1);
+  if(steering)state.yaw+=steering*1.65*steerFactor*dt*(state.speed<0?-1:1);
+  const direction=state.speed>=0?1:-1;
+  car.position.x+=Math.sin(state.yaw)*state.speed/3.6*dt;
+  car.position.z-=Math.cos(state.yaw)*state.speed/3.6*dt;
+  car.rotation.y=-state.yaw;
+ }
+ $("speed").textContent=Math.round(Math.abs(state.speed));
+ $("gear").textContent=state.speed<-.5?"R":state.speed>.5?"D":"N";
+ const target=new THREE.Vector3(car.position.x,car.position.y,car.position.z);
+ const offset=state.cameraMode?new THREE.Vector3(0,10,18):cameraOffset;
+ const desired=offset.clone().applyAxisAngle(new THREE.Vector3(0,1,0),-state.yaw).add(target);
+ camera.position.lerp(desired,.09);
+ const look=lookOffset.clone().applyAxisAngle(new THREE.Vector3(0,1,0),-state.yaw).add(target);
+ camera.lookAt(look);
+ marker.rotation.y+=dt*.8;
+ renderer.render(scene,camera);
 }
-function updateRouteLayer(coords) {
-  const data = { type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: coords } };
-  if (map.getSource("drive-route")) map.getSource("drive-route").setData(data);
-  else {
-    map.addSource("drive-route", { type: "geojson", data });
-    map.addLayer({ id: "drive-route-outline", type: "line", source: "drive-route", paint: { "line-color": "#092b3b", "line-width": 8, "line-opacity": .75 } });
-    map.addLayer({ id: "drive-route-line", type: "line", source: "drive-route", paint: { "line-color": "#39e59b", "line-width": 4, "line-opacity": .95, "line-dasharray": [1.2, 1] } });
-  }
-}
-async function geocodeBarangay(name) {
-  const q = encodeURIComponent(`Barangay ${name}, ${MUNICIPALITY}`);
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=1&countrycodes=ph&viewbox=121.28,14.40,121.40,14.28&bounded=1&q=${q}`;
-  const response = await fetch(url, { headers: { "Accept": "application/json" } });
-  if (!response.ok) throw new Error("Could not look up barangay location.");
-  const results = await response.json();
-  if (!results.length) throw new Error(`No mapped center found for Barangay ${name}.`);
-  return [Number(results[0].lon), Number(results[0].lat)];
-}
-async function getRoadRoute(to) {
-  const from = [state.lng, state.lat];
-  const url = `https://router.project-osrm.org/route/v1/driving/${from[0]},${from[1]};${to[0]},${to[1]}?overview=full&geometries=geojson&alternatives=true&steps=true`;
-  const response = await fetch(url);
-  if (!response.ok) throw new Error("Road route service is unavailable. Try again in a moment.");
-  const data = await response.json();
-  if (data.code !== "Ok" || !data.routes?.length) throw new Error("No drivable road route was found to that destination.");
-  return data.routes;
-}
-function selectRoute(index) {
-  if (!state.alternatives.length) return;
-  state.selectedAlternative = (index + state.alternatives.length) % state.alternatives.length;
-  const r = state.alternatives[state.selectedAlternative];
-  state.route = r.geometry.coordinates;
-  state.routeLength = lineLength(state.route);
-  state.routeDistance = 0;
-  updateRouteLayer(state.route);
-  const end = state.route[state.route.length - 1];
-  destinationMarker.setLngLat(end).addTo(map);
-  map.fitBounds([state.route[0], end], { padding: { top: 170, bottom: 190, left: 45, right: 45 }, maxZoom: 16.5, duration: 900 });
-  toast(`Route ${state.selectedAlternative + 1} selected · ${(r.distance / 1000).toFixed(1)} km`);
-}
-async function setDestination(name) {
-  if (!name) {
-    state.destination = null; state.destinationName = "Free Drive";
-    state.route = []; state.alternatives = []; state.routeLength = 0; state.routeDistance = 0;
-    destinationMarker.remove();
-    if (map.getSource("drive-route")) map.getSource("drive-route").setData({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: [] } });
-    toast("Choose a barangay to load a road route."); return;
-  }
-  if (state.loadingRoute) return;
-  state.loadingRoute = true; $("destination").disabled = true;
-  try {
-    toast(`Finding Barangay ${name}…`);
-    const point = await geocodeBarangay(name);
-    const routes = await getRoadRoute(point);
-    state.destination = { point, name }; state.destinationName = name; state.alternatives = routes;
-    selectRoute(0);
-    locationEl.textContent = `To Barangay ${name}`;
-  } catch (err) { toast(err.message || "Unable to load this route."); }
-  finally { state.loadingRoute = false; $("destination").disabled = false; }
-}
-function updateHud() {
-  speedEl.textContent = Math.round(state.speed);
-  gearEl.textContent = state.speed > .5 ? "D" : "N";
-  coordsEl.textContent = `${state.lat.toFixed(5)}, ${state.lng.toFixed(5)}`;
-  statusEl.textContent = state.running ? "ENGINE ON" : "ENGINE OFF";
-  car.style.transform = `translate(-50%,-50%) rotate(${state.heading}deg)`;
-  if (state.routeLength && state.destination) {
-    const remaining = Math.max(0, state.routeLength - state.routeDistance);
-    locationEl.textContent = remaining < 25 ? `Arrived · ${state.destinationName}` : `${(remaining / 1000).toFixed(2)} km · ${state.destinationName}`;
-  } else if (!state.destination) locationEl.textContent = "Choose a barangay destination";
-}
-function frame(now) {
-  const dt = Math.min((now - state.last) / 1000, .05); state.last = now;
-  if (state.running && state.route.length > 1 && state.routeDistance < state.routeLength) {
-    if (state.throttle) state.speed = Math.min(65, state.speed + 22 * dt);
-    else state.speed = Math.max(0, state.speed - 5 * dt);
-    if (state.brake) state.speed = Math.max(0, state.speed - 42 * dt);
-    // Steering selects alternate real-road routes; it never drives the car off-road.
-    if (state.left && state.alternatives.length > 1) { selectRoute(state.selectedAlternative - 1); state.left = false; }
-    if (state.right && state.alternatives.length > 1) { selectRoute(state.selectedAlternative + 1); state.right = false; }
-    state.routeDistance = Math.min(state.routeLength, state.routeDistance + state.speed / 3.6 * dt);
-    const pos = pointAtDistance(state.route, state.routeDistance);
-    state.lng = pos.point[0]; state.lat = pos.point[1]; state.heading = pos.heading;
-    carMarker.setLngLat(pos.point);
-    map.jumpTo({ center: pos.point, bearing: -state.heading, pitch: state.mapMode === "DRIVE" ? 58 : 0 });
-    if (state.routeDistance >= state.routeLength) { state.speed = 0; toast(`Arrived at Barangay ${state.destinationName}!`); }
-  } else if (state.running && (!state.route.length || !state.destination)) {
-    state.speed = Math.max(0, state.speed - 10 * dt);
-  }
-  updateHud(); requestAnimationFrame(frame);
-}
-requestAnimationFrame(frame);
-
-function setHeld(id, key) {
-  const el = $(id);
-  const down = e => { e.preventDefault(); state[key] = true; };
-  const up = e => { e.preventDefault(); state[key] = false; };
-  el.addEventListener("pointerdown", down);
-  ["pointerup", "pointercancel", "pointerleave"].forEach(ev => el.addEventListener(ev, up));
-}
-setHeld("gas", "throttle"); setHeld("brake", "brake");
-setHeld("left", "left"); setHeld("right", "right");
-const keyMap = { ArrowUp: "throttle", KeyW: "throttle", ArrowDown: "brake", KeyS: "brake", ArrowLeft: "left", KeyA: "left", ArrowRight: "right", KeyD: "right" };
-window.addEventListener("keydown", e => { if (keyMap[e.code]) { e.preventDefault(); state[keyMap[e.code]] = true; } });
-window.addEventListener("keyup", e => { if (keyMap[e.code]) { e.preventDefault(); state[keyMap[e.code]] = false; } });
-window.addEventListener("blur", () => { state.throttle = state.brake = state.left = state.right = false; });
-
-$("start").addEventListener("click", () => {
-  state.running = true; $("startScreen").classList.add("hidden");
-  toast("Engine started. Select a barangay, then accelerate!");
-});
-$("recenter").addEventListener("click", () => map.flyTo({ center: [state.lng, state.lat], zoom: 15.4, pitch: state.mapMode === "DRIVE" ? 58 : 0, bearing: -state.heading }));
-$("mapMode").addEventListener("click", () => {
-  state.mapMode = state.mapMode === "DRIVE" ? "MAP" : "DRIVE";
-  $("mapMode").textContent = state.mapMode === "DRIVE" ? "MAP VIEW" : "DRIVE VIEW";
-  map.easeTo({ pitch: state.mapMode === "DRIVE" ? 58 : 0, bearing: state.mapMode === "DRIVE" ? -state.heading : 0 });
-});
-$("destination").addEventListener("change", e => setDestination(e.target.value));
-map.on("load", () => toast("Road map loaded · © OpenStreetMap · Routing by OSRM"));
-map.on("error", e => { if (e.error) console.warn("Map issue:", e.error.message); });
-
-
-// Installable PWA support. The live map and routing still require internet access.
-if ("serviceWorker" in navigator && import.meta.env.PROD) {
-  window.addEventListener("load", () => {
-    navigator.serviceWorker.register("/sw.js").catch(error =>
-      console.warn("PWA service worker registration failed:", error)
-    );
-  });
-}
+requestAnimationFrame(animate);
+function resize(){camera.aspect=window.innerWidth/window.innerHeight;camera.updateProjectionMatrix();renderer.setSize(window.innerWidth,window.innerHeight);}
+window.addEventListener("resize",resize);
+if("serviceWorker" in navigator && import.meta.env.PROD){window.addEventListener("load",()=>navigator.serviceWorker.register("/sw.js").catch(console.warn));}
