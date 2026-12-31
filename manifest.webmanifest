@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Bayan Drive: Jala-Jala",
+  "short_name": "Bayan Drive",
+  "description": "Laro Para sa Bayan Ko — explore Jala-Jala, Rizal by driving mapped roads.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "background_color": "#0d151b",
+  "theme_color": "#101820",
+  "icons": [
+    {"src": "/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}
