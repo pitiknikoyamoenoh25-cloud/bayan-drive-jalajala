@@ -1,30 +1,42 @@
-# Bayan Drive: Jala-Jala — Android PWA
+# Bayan Drive: Jala-Jala — 3D Android PWA
 
-This project can be deployed to Vercel and installed from Chrome on Android as a Progressive Web App (PWA).
+This is an early **3D open-world driving prototype** using Three.js. It replaces the old flat map/car marker with a third-person 3D scene, a modeled vehicle, procedural houses, tropical trees, roads, and touch controls.
+
+## Important scope note
+The current 3D scene is a **fictional/procedural Jala-Jala-inspired prototype**, not yet a geographically accurate 1:1 reconstruction of every Jala-Jala road, building, and barangay. The barangay selector currently sets a destination marker and label; it does not provide GPS-accurate navigation or real-world route guidance. The environment uses generated roads and buildings. A later map-data pass is needed to align roads/buildings to verified OpenStreetMap or other properly licensed GIS data.
+
+The visuals aim for a mobile-friendly semi-realistic style, not GTA 5 fidelity. Detailed assets, textures, traffic, pedestrians, missions, collisions, and exact local landmarks are not included yet.
 
 ## Upload from Android to GitHub
-1. Download and extract this ZIP using your Android file manager (or a ZIP app).
-2. Open https://github.com in Chrome and sign in.
-3. Create a **Public** repository named `bayan-drive-jalajala`.
-4. In the repository choose **Add file → Upload files**. Upload the *contents* of this folder, not the outer folder. `package.json`, `index.html`, `src/`, and `public/` must be at repository root.
-5. Commit the files.
+1. Extract the ZIP on Android.
+2. Open the extracted `bayan-drive-jalajala` folder.
+3. Upload the **contents** of that folder to the root of your GitHub repository.
+4. Confirm that `index.html`, `package.json`, `src/`, and `public/` are directly visible in the repository root.
+5. Commit the upload.
 
-If GitHub mobile hides the upload controls, use Chrome menu **⋮ → Desktop site**.
+## Deploy on Vercel
+Import the GitHub repository into Vercel. Use:
+- Framework Preset: **Vite**
+- Install Command: `npm install`
+- Build Command: `npm run build`
+- Output Directory: `dist`
 
-## Deploy to Vercel
-1. Open https://vercel.com and sign in with GitHub.
-2. Choose **Add New → Project**, import `bayan-drive-jalajala`.
-3. Framework: **Vite**; Build Command: `npm run build`; Output Directory: `dist`; Install Command: `npm install`.
-4. Press **Deploy** and wait for the deployment to finish.
+Then deploy. If the existing Vercel project is already connected to the same GitHub repository, a new commit should trigger a deployment automatically.
 
 ## Install on Android
-1. Open the deployed `https://your-project.vercel.app` URL in **Google Chrome** on Android.
-2. Open Chrome **⋮ → Install app** (or **Add to Home screen**, depending on Chrome version).
-3. Confirm **Install**. Launch **Bayan Drive** from the home screen.
-4. Keep internet access on: map tiles, barangay geocoding, and OSRM road routes are online services.
+Open the deployed HTTPS Vercel URL in Chrome, open the three-dot menu, and choose **Install app** or **Add to Home screen**.
 
-## PWA notes
-- Includes a web app manifest, app icons, standalone display settings, and a service worker.
-- The app shell can be cached, but live maps and route services are not offline maps.
-- Map tiles are © OpenStreetMap contributors; route requests use the public OSRM demo server. For public/high-volume deployment, use services under their applicable usage policies.
-- This is a web app install (PWA), not a native APK.
+## Controls
+- Hold left/right buttons to steer.
+- Hold Accelerate to move forward.
+- Hold Brake/Reverse to slow down and reverse.
+- Keyboard: W/Up, S/Down, A/Left, D/Right.
+
+## Development
+```bash
+npm install
+npm run dev
+npm run build
+```
+
+This project uses Three.js and Vite. It is a PWA, not a native APK. A 3D scene requires a capable device and may run at reduced detail on older phones/tablets.

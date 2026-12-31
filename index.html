@@ -1,75 +1,55 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <meta name="theme-color" content="#101820" />
-    <meta name="mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <link rel="manifest" href="/manifest.webmanifest" />
-    <link rel="icon" href="/icons/icon-192.png" type="image/png" />
-    <link rel="apple-touch-icon" href="/icons/icon-192.png" />
-    <meta name="description" content="Bayan Drive: Jala-Jala — Laro Para sa Bayan Ko." />
-    <title>Bayan Drive: Jala-Jala</title>
-  </head>
-  <body>
-    <div id="app">
-      <div id="map"></div>
-      <div class="topbar">
-        <div class="brand"><span class="flag">🇵🇭</span><div><b>BAYAN DRIVE</b><small>JALA-JALA, RIZAL</small></div></div>
-        <div class="top-actions">
-          <button id="mapMode" class="glass-btn">MAP VIEW</button>
-          <button id="recenter" class="glass-btn" aria-label="Recenter">◎</button>
-        </div>
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#14251d" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="/manifest.webmanifest" />
+  <link rel="icon" href="/icons/icon-192.png" type="image/png" />
+  <title>Bayan Drive: Jala-Jala 3D</title>
+</head>
+<body>
+  <main id="game">
+    <div id="scene"></div>
+    <header class="topbar">
+      <div class="brand"><span>🇵🇭</span><div><b>BAYAN DRIVE</b><small>JALA-JALA • 3D OPEN WORLD</small></div></div>
+      <button id="cameraBtn" class="glass">CAMERA: FOLLOW</button>
+    </header>
+    <section class="hud">
+      <div class="speed-card"><strong id="speed">0</strong><small>KM/H</small><b id="gear">N</b></div>
+      <div class="location-card"><small>LOCATION</small><b id="location">Jala-Jala Town Proper</b><span id="status">ENGINE OFF • FREE DRIVE</span></div>
+    </section>
+    <label class="destination glass">DESTINATION
+      <select id="destination">
+        <option value="Town Proper">Jala-Jala Town Proper</option>
+        <option>Bagumbong</option><option>Bayugo</option><option>Lubo</option><option>Paalaman</option>
+        <option>Pagkalinawan</option><option>Palaypalay</option><option>Punta</option>
+        <option>Second District</option><option>Sipsipin</option><option>Special District</option><option>Third District</option>
+      </select>
+    </label>
+    <div class="controls">
+      <div class="steer">
+        <button id="left" class="round" aria-label="Steer left">◀</button>
+        <button id="right" class="round" aria-label="Steer right">▶</button>
       </div>
-      <div class="hud">
-        <div class="speed-card"><div class="speed"><span id="speed">0</span><small>KM/H</small></div><div class="gear" id="gear">N</div></div>
-        <div class="location-card"><small>YOU ARE DRIVING IN</small><b id="locationName">Jala-Jala Town Proper</b><span id="coords">14.3536, 121.3238</span></div>
+      <div class="pedals">
+        <button id="brake" class="pedal brake">BRAKE<br>REVERSE</button>
+        <button id="gas" class="pedal gas">ACCELERATE</button>
       </div>
-      <div class="destination-panel glass">
-        <label for="destination">DESTINATION</label>
-        <select id="destination">
-          <option value="">Choose a barangay destination</option>
-          <option value="Bagumbong">Bagumbong</option>
-          <option value="Bayugo">Bayugo</option>
-          <option value="Lubo">Lubo</option>
-          <option value="Paalaman">Paalaman</option>
-          <option value="Pagkalinawan">Pagkalinawan</option>
-          <option value="Palaypalay">Palaypalay</option>
-          <option value="Punta">Punta</option>
-          <option value="Second District">Second District</option>
-          <option value="Sipsipin">Sipsipin</option>
-          <option value="Special District">Special District</option>
-          <option value="Third District">Third District</option>
-        </select>
-      </div>
-      <div class="bottom-ui">
-        <div class="drive-status glass"><span class="live-dot"></span><span id="status">ENGINE OFF</span><span class="divider"></span><span id="roadStatus">OPEN WORLD</span></div>
-        <div class="controls">
-          <div class="steering">
-            <button id="left" class="control-btn" aria-label="Steer left">◀</button>
-            <button id="right" class="control-btn" aria-label="Steer right">▶</button>
-          </div>
-          <div class="pedals">
-            <button id="brake" class="pedal brake">BRAKE</button>
-            <button id="gas" class="pedal gas">ACCELERATE</button>
-          </div>
-        </div>
-      </div>
-      <div class="start-screen" id="startScreen">
-        <div class="start-card">
-          <div class="start-flag">🇵🇭</div>
-          <p class="eyebrow">LARO PARA SA BAYAN KO</p>
-          <h1>BAYAN DRIVE<br><span>JALA-JALA</span></h1>
-          <p class="intro">Drive mapped roads and visit all 11 official barangays of Jala-Jala, Rizal.</p>
-          <button id="start" class="start-btn">START DRIVING <span>→</span></button>
-          <small>W / ↑ ACCELERATE · S / ↓ BRAKE · ← / → ALTERNATE ROUTE</small>
-        </div>
-      </div>
-      <div class="toast" id="toast"></div>
-      <div class="attribution">Map © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap</a> · Routes © OSRM</div>
     </div>
-    <script type="module" src="/src/main.js"></script>
-  </body>
+    <div class="hint">Hold ◀ ▶ to steer • Hold ACCELERATE to drive • BRAKE to slow/reverse</div>
+    <div id="toast" class="toast"></div>
+    <section id="startScreen" class="start-screen">
+      <div class="start-card">
+        <div class="flag">🇵🇭</div><p class="eyebrow">LARO PARA SA BAYAN KO</p>
+        <h1>BAYAN DRIVE<br><span>JALA-JALA 3D</span></h1>
+        <p>Explore a 3D provincial town, drive freely, and discover the barangay destinations.</p>
+        <button id="start" class="start-btn">START DRIVING →</button>
+        <small>THIRD-PERSON CAMERA • ANDROID TOUCH CONTROLS</small>
+      </div>
+    </section>
+  </main>
+  <script type="module" src="/src/main.js"></script>
+</body>
 </html>
